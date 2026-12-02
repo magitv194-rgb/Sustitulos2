@@ -32,7 +32,8 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var controlHint: TextView
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
-    @Volatile private var adb: Any? = null
+    @Volatile private var shellCommand: ((String) -> Unit)? = null
+    @Volatile private var closeAdb: (() -> Unit)? = null
     @Volatile private var connected = false
     @Volatile private var controlling = false
     @Volatile private var targetWidth = 1080
@@ -111,8 +112,7 @@ class MainActivity : Activity() {
         controlling = false
         io.execute {
             try {
-                val client = adb
-                if (client != null) (client as? AutoCloseable)?.close()
+                closeAdb?.invoke()
             } catch (_: Exception) { }
         }
         io.shutdown()
@@ -169,7 +169,8 @@ class MainActivity : Activity() {
                     targetWidth = match.groupValues[1].toInt()
                     targetHeight = match.groupValues[2].toInt()
                 }
-                adb = client
+                shellCommand = { command -> client.shell(command) }
+                closeAdb = { client.close() }
                 connected = true
                 setStatus("Celular conectado y autorizado por ADB. Resolución detectada: ${targetWidth}x${targetHeight}.")
             } catch (e: Exception) {
@@ -183,9 +184,8 @@ class MainActivity : Activity() {
         if (!connected || !controlling) return
         io.execute {
             try {
-                val client = adb ?: return@execute
-                val method = client.javaClass.getMethod("shell", String::class.java)
-                method.invoke(client, command)
+                val send = shellCommand ?: return@execute
+                send(command)
             } catch (e: Exception) {
                 connected = false
                 controlling = false
