@@ -1,28 +1,31 @@
 # Sustitulos2
 
-Aplicación Android para convertir un TV Box en intermediario USB entre teclado/mouse y un teléfono Android.
+APK Android para usar un TV Box como intermediario USB y controlar un celular Android con teclado y mouse.
 
 ## Objetivo
 
-- El teclado y el mouse se conectan al TV Box.
-- El teléfono Android se conecta al TV Box por USB.
-- El TV Box actúa como cliente ADB autorizado.
-- Se adapta el protocolo y el servidor de scrcpy para enviar entradas al teléfono.
+- Teclado y mouse conectados por USB al TV Box.
+- Celular conectado por USB al TV Box.
+- Sustitulos2 instalada en el TV Box.
+- ADB directo por USB para enviar entradas al celular.
+- No se incluye transmisión de pantalla.
 
-## Estado actual: 0.1.0
+## Estado 0.2.0
 
-Esta primera base crea el proyecto Android y una pantalla de diagnóstico que enumera dispositivos USB visibles para Android USB Host.
+- Proyecto Android y compilación automática de APK debug.
+- Integración de la biblioteca Kadb para ADB directo por USB.
+- Búsqueda de dispositivos con interfaz ADB y solicitud del permiso USB.
+- Conexión ADB y lectura de resolución del celular.
+- Captura inicial de teclas, clic principal del mouse y rueda para enviar comandos de entrada.
 
-**Todavía no implementa ADB, scrcpy ni el envío de eventos al teléfono.** La detección USB es el primer chequeo técnico necesario para construir el transporte.
+## Limitaciones de esta primera prueba
 
-## Próximos hitos
+El control todavía es experimental. La aplicación debe permanecer abierta y enfocada para recibir el teclado y el mouse. El movimiento continuo del puntero y el arrastre del mouse todavía necesitan completarse. El funcionamiento depende de que el TV Box pueda actuar como USB Host, de un cable de datos y de que el celular tenga Depuración USB habilitada y autorice la clave ADB.
 
-1. Verificar detección del teléfono conectado por USB y solicitar permiso USB.
-2. Implementar el transporte ADB host y el emparejamiento/autorización del teléfono.
-3. Integrar el servidor compatible de scrcpy y el protocolo de control.
-4. Capturar eventos de teclado y mouse del TV Box y enviarlos al teléfono.
-5. Añadir visualización de pantalla opcional.
+## Compilar
 
-## Licencias
+GitHub Actions compila `app-debug.apk` en cada cambio de `main`. El archivo se publica como artefacto `Sustitulos2-debug`.
 
-scrcpy está publicado bajo Apache-2.0. Cualquier código reutilizado debe conservar sus avisos de copyright y licencia, y las dependencias deben revisarse antes de distribuir una APK.
+## Licencia
+
+Kadb se distribuye bajo Apache-2.0. Se conserva como dependencia externa.
