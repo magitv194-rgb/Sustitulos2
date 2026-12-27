@@ -1,0 +1,45 @@
+name: Subtitulos2 - build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Compilar APK
+        run: gradle assembleDebug
+      - name: Preparar APK con nombre correcto
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SubtitulosLive.apk
+      - name: Publicar APK descargable
+        id: upload_apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: SubtitulosLive-apk
+          path: app/build/outputs/apk/debug/SubtitulosLive.apk
+      - name: Publicar APK en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Subtítulos Live APK ${{ github.run_number }}
+          make_latest: true
+          files: app/build/outputs/apk/debug/SubtitulosLive.apk
+      - name: Mostrar descarga directa
+        if: success()
+        env:
+          APK_URL: https://github.com/${{ github.repository }}/releases/download/apk-${{ github.run_number }}/SubtitulosLive.apk
+          ARTIFACT_URL: ${{ steps.upload_apk.outputs.artifact-url }}
+        run: |
+          echo '# Subtítulos Live — APK lista' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          printf '## [⬇️ DESCARGAR APK — Subtítulos Live](%s)\n\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Ver APK en Releases](%s)\n\n' "$APK_URL" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Descargar artefacto de esta compilación](%s)\n\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo 'En el celular, toca “DESCARGAR APK — Subtítulos Live”.' >> "$GITHUB_STEP_SUMMARY"
