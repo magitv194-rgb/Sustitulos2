@@ -169,6 +169,7 @@ class CaptureService : Service() {
         val worker = thread(start = false) {
             var localRec: AudioRecord? = null
             var localStreaming: StreamingAsr? = null
+            var localOffline: OfflineAsr? = null
             var localRecognizer: Recognizer? = null
             var localModel: Model? = null
             try {
@@ -177,25 +178,28 @@ class CaptureService : Service() {
                 memoryManager.getMemoryInfo(memoryInfo)
                 val conservativeMemoryMode = memoryManager.isLowRamDevice || memoryInfo.lowMemory ||
                     memoryInfo.availMem < 512L * 1024L * 1024L
-                val streaming = if (lc in setOf("en", "es") && !conservativeMemoryMode) try {
+                val offlineAsr = if (lc == "es" || lc == "ja") {
+                    OfflineAsr(this@CaptureService, lc)
+                } else null
+                localOffline = offlineAsr
+                check(run) { "Inicio cancelado" }
+                val streaming = if (lc == "en" && !conservativeMemoryMode) try {
                     StreamingAsr(this@CaptureService, lc)
                 } catch (e: LinkageError) {
-                    updateStatus("Motor Sherpa no disponible; usando Vosk: " + e.message)
-                    null
+                    updateStatus("Motor Sherpa no disponible: " + e.message)
+                    throw e
                 } catch (e: Exception) {
-                    updateStatus("No se pudo cargar el modelo streaming; usando Vosk: " + e.message)
-                    null
+                    updateStatus("No se pudo cargar el modelo inglés: " + e.message)
+                    throw e
                 } else null
                 localStreaming = streaming
                 check(run) { "Inicio cancelado" }
-                if (conservativeMemoryMode) updateStatus("Modo de memoria reducida: usando reconocimiento ligero")
-                val recog = if (streaming == null) {
+                if (conservativeMemoryMode && lc == "en") updateStatus("Modo de memoria reducida: usando reconocimiento ligero")
+                val recog = if (offlineAsr == null && streaming == null) {
                     val model = loadModel(lc, modelName)
                     localModel = model
                     check(run) { "Inicio cancelado" }
-                    Recognizer(model, 16000f).also {
-                        if (lc == "ja") showDownloadNotification("Idioma Japonés", complete = true)
-                    }
+                    Recognizer(model, 16000f)
                 } else null
                 localRecognizer = recog
                 check(run) { "Inicio cancelado" }
@@ -231,13 +235,15 @@ class CaptureService : Service() {
                     if (n < 0) throw IllegalStateException("La captura de audio se interrumpió (código $n)")
                     if (n == 0) continue
                     val asrStartedAt = System.nanoTime()
-                    val result = if (streaming != null) {
-                        streaming.accept(buf, n)
-                    } else {
-                        val finalSegment = recog!!.acceptWaveForm(buf, n)
-                        val value = JSONObject(if (finalSegment) recog.result else recog.partialResult)
-                            .optString(if (finalSegment) "text" else "partial")
-                        Pair(value, finalSegment)
+                    val result = when {
+                        offlineAsr != null -> offlineAsr.accept(buf, n)
+                        streaming != null -> streaming.accept(buf, n)
+                        else -> {
+                            val finalSegment = recog!!.acceptWaveForm(buf, n)
+                            val value = JSONObject(if (finalSegment) recog.result else recog.partialResult)
+                                .optString(if (finalSegment) "text" else "partial")
+                            Pair(value, finalSegment)
+                        }
                     }
                     val asrProcessingMs = (System.nanoTime() - asrStartedAt) / 1_000_000L
                     val t = result.first
@@ -311,6 +317,7 @@ class CaptureService : Service() {
                 try { localRec?.stop() } catch (_: Exception) {}
                 try { localRec?.release() } catch (_: Exception) {}
                 try { localStreaming?.close() } catch (_: Exception) {}
+                try { localOffline?.close() } catch (_: Exception) {}
                 try { localRecognizer?.close() } catch (_: Exception) {}
                 try { localModel?.close() } catch (_: Exception) {}
                 try { tr?.close() } catch (_: Exception) {}
