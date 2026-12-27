@@ -82,9 +82,11 @@ class OfflineAsr(private val service: CaptureService, private val language: Stri
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" + spec.archive
         ).openConnection() as HttpURLConnection
         connection.connectTimeout = 30000
-        connection.readTimeout = 300000
+        connection.readTimeout = 900000
         connection.instanceFollowRedirects = true
+        service.attachModelDownloadConnection(connection)
         try {
+            check(service.isCaptureRunning()) { "Descarga cancelada" }
             service.updateStatus("Descargando modelo grande ${if (language == "es") "español" else "japonés"}…")
             service.showDownloadNotification("Descargando modelo ${if (language == "es") "Español" else "Japonés"}")
             val code = connection.responseCode
@@ -96,6 +98,7 @@ class OfflineAsr(private val service: CaptureService, private val language: Stri
                     var copied = 0L
                     var lastProgress = -1
                     while (true) {
+                        check(service.isCaptureRunning()) { "Descarga cancelada" }
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
@@ -118,18 +121,25 @@ class OfflineAsr(private val service: CaptureService, private val language: Stri
         } catch (e: Exception) {
             archive.delete()
             folder.deleteRecursively()
+            if (service.isCaptureRunning()) service.showDownloadNotification("Error al descargar modelo", complete = true)
             throw e
         } finally {
             connection.disconnect()
+            service.clearModelDownloadConnection(connection)
         }
 
         try {
+            check(service.isCaptureRunning()) { "Instalación cancelada" }
+            service.updateStatus("Instalando modelo ${if (language == "es") "español" else "japonés"}…")
+            service.showDownloadNotification("Instalando modelo ${if (language == "es") "Español" else "Japonés"}")
             TarArchiveInputStream(
                 BufferedInputStream(BZip2CompressorInputStream(BufferedInputStream(archive.inputStream())))
             ).use { tar ->
                 var entry = tar.nextTarEntry
                 while (entry != null) {
-                    val relative = entry.name.substringAfter('/', "")
+                    check(service.isCaptureRunning()) { "Instalación cancelada" }
+                    val entryName = entry.name.trimStart('/')
+                    val relative = if (entryName.startsWith(spec.folder + "/")) entryName.removePrefix(spec.folder + "/") else entryName
                     if (relative.isNotBlank()) {
                         val destination = File(folder, relative)
                         check(destination.canonicalPath.startsWith(folder.canonicalPath + File.separator)) {
@@ -147,6 +157,7 @@ class OfflineAsr(private val service: CaptureService, private val language: Stri
             check(required.all { File(folder, it).isFile && File(folder, it).length() > 0 }) {
                 "El paquete del modelo está incompleto"
             }
+            check(service.isCaptureRunning()) { "Instalación cancelada" }
             service.showDownloadNotification(
                 "Modelo ${if (language == "es") "Español" else "Japonés"}",
                 complete = true
@@ -154,6 +165,7 @@ class OfflineAsr(private val service: CaptureService, private val language: Stri
             service.updateStatus("Modelo instalado. Preparando reconocimiento…")
         } catch (e: Exception) {
             folder.deleteRecursively()
+            if (service.isCaptureRunning()) service.showDownloadNotification("Error al instalar modelo", complete = true)
             throw e
         } finally {
             archive.delete()
