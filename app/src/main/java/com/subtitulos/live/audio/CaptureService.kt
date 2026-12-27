@@ -50,6 +50,7 @@ class CaptureService : Service() {
     private data class SubtitleLine(var text: String, val translated: Boolean, var live: Boolean)
     private val subtitleLines = ArrayList<SubtitleLine>()
     @Volatile private var currentStatus = "Iniciando…"
+    @Volatile private var modelDownloadConnection: HttpURLConnection? = null
     @Volatile private var last = ""
     @Volatile private var ready = false
     private var partialJob: Runnable? = null
@@ -75,6 +76,23 @@ class CaptureService : Service() {
         } catch (e: Exception) { ErrorLog.record(this, "No se pudo mostrar notificación de descarga", e) }
     }
 
+    fun isCaptureRunning(): Boolean = run
+
+    fun attachModelDownloadConnection(connection: HttpURLConnection) {
+        modelDownloadConnection = connection
+        if (!run) connection.disconnect()
+    }
+
+    fun clearModelDownloadConnection(connection: HttpURLConnection) {
+        if (modelDownloadConnection === connection) modelDownloadConnection = null
+    }
+
+    fun cancelModelDownload() {
+        try { modelDownloadConnection?.disconnect() } catch (_: Exception) {}
+        modelDownloadConnection = null
+        try { getSystemService(NotificationManager::class.java).cancel(2) } catch (_: Exception) {}
+    }
+
     override fun onBind(i: Intent?): IBinder? = null
 
     @Suppress("DEPRECATION")
@@ -82,6 +100,7 @@ class CaptureService : Service() {
         if (i == null) { stopSelf(); return START_NOT_STICKY }
         if (i.action == ACTION_STOP) {
             run = false
+            cancelModelDownload()
             translationVersion.incrementAndGet()
             partialJob?.let { ui.removeCallbacks(it) }
             partialJob = null
@@ -581,6 +600,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         run = false
+        cancelModelDownload()
         translationVersion.incrementAndGet()
         partialJob?.let { ui.removeCallbacks(it) }
         partialJob = null
